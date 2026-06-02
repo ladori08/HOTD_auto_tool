@@ -1,0 +1,200 @@
+browser:
+  url: "https://h5.g123.jp/game/hotd?lang=en"
+  executable_path:
+  viewport_width: 455
+  viewport_height: 810
+  slow_mo_ms: 0
+  launch_timeout_sec: 45
+
+paths:
+  ui_templates_dir: "assets/ui_templates"
+  target_templates_dir: "assets/target_templates"
+  digit_templates_dir: "assets/digit_templates"
+  screenshots_dir: "screenshots"
+  logs_dir: "logs"
+
+timeouts:
+  page_load_sec: 60
+  loading_sec: 60
+  session_sec: 900
+  result_wait_sec: 8
+  canvas_wait_sec: 45
+  visual_stable_sec: 1.2
+  visual_stable_timeout_sec: 30
+  visual_check_interval_sec: 0.4
+  visual_diff_threshold: 1.5
+
+session:
+  max_sessions: 0
+  keep_browser_on_target: true
+  dry_run: false
+
+key_reader:
+  # Page viewport coordinates, not full desktop/browser coordinates.
+  # Default targets the key count at the top-right resource bar on the Shop screen.
+  region: { x: 415, y: 10, w: 40, h: 22 }
+  min_confidence: 0.62
+  retries: 3
+  retry_delay_sec: 1
+  threshold: 160
+  scale: 4
+  dom_selectors:
+    - "[data-key-count]"
+    - ".key-count"
+    - ".item-key-count"
+
+detector:
+  # Result item area for x1 and x10 roll screens.
+  result_region: { x: 25, y: 245, w: 405, h: 190 }
+  threshold: 0.72
+  scales: [0.75, 0.85, 0.95, 1.0, 1.1, 1.2]
+  mask_lock: true
+  slot_grid:
+    x: 35
+    y: 250
+    cols: 5
+    rows: 2
+    slot_w: 68
+    slot_h: 78
+    gap_x: 16
+    gap_y: 15
+
+targets:
+  progress_bonus_button:
+    template: "progress_bonus_button.png"
+    region: { x: 120, y: 735, w: 210, h: 70 }
+    threshold: 0.76
+    retries: 2
+    timeout_sec: 4
+    delay_after_sec: 1
+
+  initial_reward_item:
+    # Red-boxed reward/item in the progress bonus panel.
+    point: [390, 196]
+    retries: 6
+    delay_after_sec: 1.5
+
+  exit_pause:
+    template: "exit_blue_pause.png"
+    region: { x: 20, y: 660, w: 220, h: 90 }
+    threshold: 0.76
+    retries: 3
+    timeout_sec: 8
+    delay_after_sec: 1
+
+  exit_defeat:
+    template: "exit_blue_defeat.png"
+    region: { x: 100, y: 650, w: 260, h: 110 }
+    threshold: 0.76
+    retries: 3
+    timeout_sec: 8
+    delay_after_sec: 2
+
+  main_screen_click:
+    # Default: Survivor List building on map. Adjust if your "image 4" click target differs.
+    template: "survivor_list_building.png"
+    region: { x: 140, y: 180, w: 150, h: 130 }
+    threshold: 0.70
+    point: [216, 240]
+    retries: 2
+    timeout_sec: 4
+    delay_after_sec: 0.8
+
+  close_popup:
+    template: "close_yellow_x.png"
+    region: { x: 395, y: 20, w: 60, h: 70 }
+    threshold: 0.72
+    retries: 1
+    timeout_sec: 3
+    delay_after_sec: 0.8
+
+  popup_claim_area:
+    point: [235, 370]
+    retries: 1
+    delay_after_sec: 1
+
+  back_arrow:
+    template: "back_arrow.png"
+    region: { x: 0, y: 735, w: 95, h: 75 }
+    threshold: 0.64
+    point: [35, 785]
+    retries: 2
+    timeout_sec: 5
+    delay_after_sec: 1
+
+  shop_tab:
+    template: "shop_tab.png"
+    region: { x: 0, y: 710, w: 100, h: 100 }
+    threshold: 0.72
+    point: [45, 765]
+    retries: 3
+    timeout_sec: 8
+    delay_after_sec: 2.5
+
+  map_tab:
+    template: "map_tab.png"
+    region: { x: 360, y: 710, w: 95, h: 100 }
+    threshold: 0.72
+    point: [420, 765]
+    retries: 2
+    timeout_sec: 5
+    delay_after_sec: 1
+
+  roll_x1_shop:
+    template: "rare_roll_x1_shop.png"
+    region: { x: 20, y: 420, w: 215, h: 110 }
+    threshold: 0.72
+    point: [126, 474]
+    retries: 3
+    timeout_sec: 8
+    delay_after_sec: 1
+
+  roll_x10_shop:
+    template: "rare_roll_x10_shop.png"
+    region: { x: 225, y: 420, w: 220, h: 110 }
+    threshold: 0.72
+    point: [335, 474]
+    retries: 3
+    timeout_sec: 8
+    delay_after_sec: 1
+
+  roll_x1:
+    template: "roll_x1.png"
+    region: { x: 20, y: 600, w: 215, h: 100 }
+    threshold: 0.72
+    point: [126, 665]
+    retries: 3
+    timeout_sec: 8
+    delay_after_sec: 0.8
+
+  roll_x10:
+    template: "roll_x10.png"
+    region: { x: 220, y: 600, w: 215, h: 100 }
+    threshold: 0.72
+    point: [330, 665]
+    retries: 3
+    timeout_sec: 8
+    delay_after_sec: 0.8
+
+flow:
+  # Optional steps are skipped if their template is not visible.
+  - "wait_stable"
+  - "optional:close_popup"
+  - "wait_stable"
+  - "optional:progress_bonus_button"
+  - "wait_stable"
+  - "optional:initial_reward_item"
+  - "wait_stable"
+  - "optional:exit_pause"
+  - "wait_stable"
+  - "optional:exit_defeat"
+  - "wait_stable"
+  - "repeat:main_screen_click:3:2.0"
+  - "wait_stable"
+  - "optional:popup_claim_area"
+  - "wait_stable"
+  - "optional:close_popup"
+  - "wait_stable"
+  - "optional:back_arrow"
+  - "wait_stable"
+  - "shop_tab"

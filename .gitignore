@@ -1,0 +1,25 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.Python
+.venv/
+venv/
+env/
+
+# Runtime output
+logs/
+screenshots/
+*.log
+
+# IDE / local project files
+.idea/
+*.iml
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Playwright/runtime crash output
+hs_err_pid*.log
