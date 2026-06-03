@@ -60,6 +60,20 @@ detector:
     gap_y: 15
 
 targets:
+  dismiss_anywhere:
+    # Safe center tap used for story/dialog/level-up screens where any click advances or dismisses.
+    point: [225, 405]
+    retries: 1
+    delay_after_sec: 0.8
+    wait_stable_before_click: false
+
+  menu_button:
+    # Top-right pause/menu button with the "||" icon.
+    point: [425, 42]
+    retries: 1
+    delay_after_sec: 0.5
+    wait_stable_before_click: false
+
   progress_bonus_button:
     template: "progress_bonus_button.png"
     region: { x: 120, y: 735, w: 210, h: 70 }
@@ -72,6 +86,12 @@ targets:
     # Red-boxed reward/item in the progress bonus panel.
     point: [390, 196]
     retries: 6
+    delay_after_sec: 1.5
+
+  claim_bonus_first:
+    # First icon in the right-side reward column on the Progress Bonus screen.
+    point: [390, 196]
+    retries: 2
     delay_after_sec: 1.5
 
   exit_pause:
@@ -99,6 +119,16 @@ targets:
     retries: 2
     timeout_sec: 4
     delay_after_sec: 0.8
+
+  survival_list:
+    # Survival List entry/building after entering Map.
+    template: "survivor_list_building.png"
+    region: { x: 120, y: 150, w: 210, h: 180 }
+    threshold: 0.70
+    point: [216, 240]
+    retries: 3
+    timeout_sec: 8
+    delay_after_sec: 1
 
   close_popup:
     template: "close_yellow_x.png"
@@ -133,9 +163,9 @@ targets:
 
   map_tab:
     template: "map_tab.png"
-    region: { x: 360, y: 710, w: 95, h: 100 }
+    region: { x: 0, y: 710, w: 120, h: 100 }
     threshold: 0.72
-    point: [420, 765]
+    point: [45, 765]
     retries: 2
     timeout_sec: 5
     delay_after_sec: 1
@@ -181,20 +211,30 @@ flow:
   - "wait_stable"
   - "optional:close_popup"
   - "wait_stable"
-  - "optional:progress_bonus_button"
+  - "dismiss_anywhere"
+  - "tap_until:menu_button:exit_pause:60:1.0"
   - "wait_stable"
-  - "optional:initial_reward_item"
+  - "exit_pause"
   - "wait_stable"
-  - "optional:exit_pause"
+  - "exit_defeat"
   - "wait_stable"
-  - "optional:exit_defeat"
-  - "wait_stable"
-  - "repeat:main_screen_click:3:2.0"
-  - "wait_stable"
-  - "optional:popup_claim_area"
+  - "repeat:dismiss_anywhere:4:1.0"
   - "wait_stable"
   - "optional:close_popup"
   - "wait_stable"
-  - "optional:back_arrow"
+  - "dismiss_anywhere"
+  - "wait_stable"
+  - "map_tab"
+  - "wait_stable"
+  - "survival_list"
+  - "wait_stable"
+  - "progress_bonus_button"
+  - "wait_stable"
+  - "claim_bonus_first"
+  - "wait_stable"
+  - "dismiss_anywhere"
+  - "wait_stable"
+  - "back_arrow"
   - "wait_stable"
   - "shop_tab"
+  - "wait_for:roll_x1_shop:20"
