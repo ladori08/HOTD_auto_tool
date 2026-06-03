@@ -102,6 +102,23 @@ targets:
     threshold: 0.7
     retries: 1
     timeout_sec: 6
+  stage_select:
+    template: state_stage_select_title.png
+    region:
+      x: 145
+      y: 0
+      w: 180
+      h: 70
+    threshold: 0.72
+    retries: 1
+    timeout_sec: 2
+  stage_select_close_x:
+    point:
+    - 432
+    - 26
+    retries: 1
+    delay_after_sec: 0.8
+    wait_stable_before_click: false
   user_avatar:
     template: user_avatar_top_left.png
     region:
@@ -267,6 +284,22 @@ targets:
     timeout_sec: 8
     delay_after_sec: 0.5
     wait_stable_before_click: false
+  progress_bonus_first_gift:
+    # First reward square in the Progress Bonus popup, highlighted red in user screenshot.
+    point:
+    - 390
+    - 195
+    retries: 1
+    delay_after_sec: 1
+    wait_stable_before_click: false
+  progress_bonus_close_x:
+    # Top-right X on the Progress Bonus popup.
+    point:
+    - 425
+    - 105
+    retries: 1
+    delay_after_sec: 0.8
+    wait_stable_before_click: false
   progress_bonus_button:
     template: progress_bonus_button.png
     region:
@@ -402,7 +435,7 @@ targets:
     - 45
     - 765
     retries: 3
-    timeout_sec: 8
+    timeout_sec: 0.7
     delay_after_sec: 1
     wait_stable_before_click: false
   map_tab:
@@ -417,8 +450,8 @@ targets:
     - 410
     - 765
     retries: 3
-    timeout_sec: 8
-    delay_after_sec: 0.5
+    timeout_sec: 0.7
+    delay_after_sec: 1
     wait_stable_before_click: false
   roll_x1_shop:
     template: rare_roll_x1_shop.png
@@ -492,6 +525,8 @@ flow:
 - click_until_gone:level_up_popup:dismiss_anywhere:25:0.8
 - click_until_gone:character_skill_popup:dismiss_anywhere:25:0.8
 - click_until_gone:ad_popup:ad_close_x:10:0.8
+- repeat:dismiss_anywhere:2:0.8
+- click_until_gone:stage_select:stage_select_close_x:10:0.8
 - wait_stable
 - wait_for:main_stage:30
 - tap_until:user_avatar:select_server_button:20:1.0
@@ -515,19 +550,19 @@ flow:
 - click_until_gone:level_up_popup:dismiss_anywhere:25:0.8
 - click_until_gone:character_skill_popup:dismiss_anywhere:25:0.8
 - click_until_gone:ad_popup:ad_close_x:10:0.8
+- repeat:dismiss_anywhere:2:0.8
+- click_until_gone:stage_select:stage_select_close_x:10:0.8
 - wait_stable
 - wait_for:main_stage:30
-- tap_until:map_tab:survival_list:20:1.0
+- tap_until:map_tab:survival_list:45:2.0
 - survival_list
 - wait_for:progress_bonus_button:20
 - progress_bonus_button
-- wait_for:progress_bonus_claim_top:20
-- progress_bonus_claim_top
+- sleep:1.2
+- progress_bonus_first_gift
 - click_until_gone:reward_overlay:dismiss_anywhere:15:0.8
-- close_popup
+- progress_bonus_close_x
 - wait_for:ranking_header:20
 - back_arrow
 - wait_stable
-- wait_for:map_tab:20
-- shop_tab
-- wait_for:roll_x1_shop:20
+- tap_until:shop_tab:roll_x1_shop:35:2.0

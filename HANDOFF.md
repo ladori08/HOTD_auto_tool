@@ -925,3 +925,385 @@ Rollback knobs if accuracy drops:
 - If clicks happen too early, increase `visual_stable_sec` to `0.8` or `1.0`.
 - If animated screens still timeout too often, increase `visual_diff_threshold` to `5.0`.
 - If roll detection happens before results fully appear, increase `result_wait_sec` to `4` or `5`.
+
+## Update 2026-06-04: Dependency Setup
+
+User hit this runner error:
+
+```text
+Khong tim thay Python venv: G:\Quincy\Projects\AI\HOTD_auto_tool\.venv\Scripts\python.exe
+```
+
+Root cause:
+
+- Project had no local `.venv`.
+- `python` in PATH pointed to Microsoft Store alias:
+
+```text
+C:\Users\Lad\AppData\Local\Microsoft\WindowsApps\python.exe
+```
+
+Setup performed:
+
+- Installed Python `3.12.10` with `winget`.
+- Real interpreter path:
+
+```text
+C:\Users\Lad\AppData\Local\Programs\Python\Python312\python.exe
+```
+
+- Created project venv:
+
+```powershell
+& 'C:\Users\Lad\AppData\Local\Programs\Python\Python312\python.exe' -m venv .venv
+```
+
+- Installed dependencies:
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install --upgrade pip
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+```
+
+Validation passed:
+
+```powershell
+.\.venv\Scripts\python.exe -m compileall -q src run_bot.py
+.\.venv\Scripts\python.exe .\run_bot.py --help
+.\.venv\Scripts\python.exe -c "import cv2, numpy, yaml, playwright; print('imports ok')"
+```
+
+Current recommended command:
+
+```powershell
+.\execute.bat
+```
+
+## Update 2026-06-04: Temporary Two-Phase Flow Using Server Selection
+
+User requested temporarily using the server-selection segment as a split between two phases:
+
+- Phase 1: initial load, exit stage, clear popups, open avatar/server selection, choose server `S58`.
+- Phase 2: after server reload, repeat exit/clear-popups, then proceed through Map -> Survival List -> Ranking -> Progress Bonus -> Shop/Roll.
+
+Current branch:
+
+```text
+test
+```
+
+Current flow in `config.yaml` already includes both phases. Important phase boundary:
+
+```text
+server_s58
+sleep:3
+wait_for:menu_button:120
+```
+
+After this, phase 2 starts by clicking `||` until the pause popup appears again, then exits the stage.
+
+## Update 2026-06-04: Phase 2 Map Click Failure Analysis
+
+User reported:
+
+- In phase 2, after closing `ad_popup`, bot does not open Map.
+- Possible causes:
+  - Bot clicks wrong coordinate.
+  - First Map click only dismisses tutorial, so Map does not open.
+  - Page has not reached a state where Map click is accepted.
+
+Latest log analyzed:
+
+```text
+Click until gone ad_popup via ad_close_x attempt=1
+Click ad_close_x via template ad_close_x_top_right.png score=1.000 at (427, 53)
+Target gone: ad_popup
+Screen stable for flow wait_stable diff=3.702
+Target visible main_stage via template state_main_stage_start_button.png score=0.994 at (237, 626)
+Timed out waiting for target: survival_list
+Tap until visible map_tab -> survival_list attempt=1
+Click map_tab via fallback point (410, 765) attempt=1
+Timed out waiting for target: survival_list
+Tap until visible map_tab -> survival_list attempt=2
+Click map_tab via fallback point (410, 765) attempt=1
+RuntimeError: Target survival_list did not appear after tapping map_tab
+```
+
+Interpretation:
+
+- `ad_popup` close works.
+- Bot is back on main stage and can detect `main_stage`.
+- `map_tab` template does not match in that state, so `click_target()` waits until `map_tab.timeout_sec` expires before fallback click.
+- Fallback point `(410, 765)` is consistent with the bottom-right Map button template.
+- Failure is likely caused by tutorial/overlay consuming the first click, slow transition after Map click, or `survival_list` template not being a reliable state marker.
+
+## Update 2026-06-04: Phase 2 Map Robustness Fix
+
+Files changed:
+
+- `config.yaml`
+- `src/hotd_bot/page_navigator.py`
+
+Config changes:
+
+- After each ad popup close, added extra tutorial-clearing taps:
+
+```text
+repeat:dismiss_anywhere:2:0.8
+```
+
+- `map_tab` now falls back quickly instead of waiting 8 seconds for a template that did not match:
+
+```yaml
+map_tab:
+  timeout_sec: 0.7
+  delay_after_sec: 1
+```
+
+- Phase 2 Map entry changed from shorter retry to longer state-driven retry:
+
+```text
+tap_until:map_tab:survival_list:45:2.0
+```
+
+- Shop entry no longer depends on seeing `map_tab` after going back from Ranking. It now clicks Shop until roll buttons are visible:
+
+```text
+tap_until:shop_tab:roll_x1_shop:35:2.0
+```
+
+- `shop_tab` also falls back quickly:
+
+```yaml
+shop_tab:
+  timeout_sec: 0.7
+  delay_after_sec: 1
+```
+
+Code changes in `PageNavigator.tap_until_visible()`:
+
+- It now waits longer for the destination target before and after each click.
+- Previous fast-scan tuning was too aggressive for Map transitions and tutorial-clearing cases.
+- On failure, it now saves a debug screenshot under:
+
+```text
+screenshots/failures/
+```
+
+Failure screenshot filename pattern:
+
+```text
+YYYYMMDD_HHMMSS_failed_tap_until_<tap_target>_to_<visible_target>.png
+```
+
+Validation performed:
+
+```powershell
+.\.venv\Scripts\python.exe -m compileall -q src run_bot.py
+.\.venv\Scripts\python.exe -c "import sys; sys.path.insert(0, 'src'); from pathlib import Path; from hotd_bot.config import load_config; cfg=load_config(Path('config.yaml')); print('flow_steps=', len(cfg.flow)); print('map_timeout=', cfg.targets['map_tab'].timeout_sec); print('shop_timeout=', cfg.targets['shop_tab'].timeout_sec); print(cfg.flow[-5:])"
+git diff --check
+```
+
+Validation result:
+
+```text
+flow_steps=50
+map_timeout=0.7
+shop_timeout=0.7
+['close_popup', 'wait_for:ranking_header:20', 'back_arrow', 'wait_stable', 'tap_until:shop_tab:roll_x1_shop:35:2.0']
+```
+
+`git diff --check` passed with only Windows CRLF warnings.
+
+## Current Immediate Debug Instruction
+
+Run the bot again:
+
+```powershell
+.\execute.bat
+```
+
+If phase 2 still fails around Map or Shop, inspect/send the newest screenshot in:
+
+```text
+screenshots/failures/
+```
+
+That screenshot is now the highest-signal artifact because it shows the actual page state at the failed `tap_until`.
+
+Most likely next fixes depend on that image:
+
+- If screenshot shows main stage with tutorial overlay, add a specific tutorial blocker target and dismiss step.
+- If screenshot shows Map screen but not matched, update `survival_list_map.png` template/region.
+- If screenshot shows another popup, add it to the transient popup cleanup sequence.
+- If screenshot shows Map opened but transition is slow, increase the `tap_until:map_tab:survival_list` delay/timeout.
+
+## Current Working Tree Status
+
+At the time of this update:
+
+```text
+## test...origin/test
+ M config.yaml
+ M src/hotd_bot/page_navigator.py
+```
+
+These are the uncommitted phase 2 robustness changes plus this `HANDOFF.md` update.
+
+## Update 2026-06-04: Intermittent `Stg. Select` State After Ad Close
+
+User observed a new intermittent issue:
+
+- After closing the ad popup, some sessions return to normal main stage.
+- Other sessions land on the `Stg. Select` screen.
+
+Evidence:
+
+- User screenshot and runtime failure screenshot showed the page on `Stg. Select`.
+- The bot then tried:
+
+```text
+tap_until:user_avatar:select_server_button
+```
+
+- This failed because avatar clicks do not open server settings from `Stg. Select`.
+- `main_stage` also false-positive matched the `START` button on the `Stg. Select` screen:
+
+```text
+Target visible main_stage via template state_main_stage_start_button.png score=0.994 at (237, 626)
+```
+
+Root cause:
+
+- `Stg. Select` was an unmodeled state.
+- Extra center taps after ad close can leave the game on that screen in some sessions.
+- The old flow assumed that after transient popup cleanup, a visible `START` button means normal main stage, but `Stg. Select` also contains a matching `START` button.
+
+Fix added:
+
+- Added new template:
+
+```text
+assets/ui_templates/state_stage_select_title.png
+```
+
+- Added config targets:
+
+```yaml
+stage_select:
+  template: "state_stage_select_title.png"
+  region: { x: 145, y: 0, w: 180, h: 70 }
+  threshold: 0.72
+
+stage_select_close_x:
+  point: [432, 26]
+```
+
+- Added cleanup in both phase 1 and phase 2 after ad/tutorial cleanup and before waiting for `main_stage`:
+
+```text
+click_until_gone:stage_select:stage_select_close_x:10:0.8
+```
+
+Validation:
+
+- Tested `state_stage_select_title.png` against runtime failure screenshot:
+
+```text
+Match(center=(230, 32), score=1.0, box=(160, 12, 140, 40))
+```
+
+Current modified files now include:
+
+```text
+M HANDOFF.md
+M config.yaml
+M src/hotd_bot/page_navigator.py
+?? assets/ui_templates/state_stage_select_title.png
+```
+
+## Update 2026-06-04: Progress Bonus First Gift Click
+
+User clarified the intended phase 2 Progress Bonus sequence:
+
+1. On Ranking, click `Progress Bonus`.
+2. A `Progress Bonus` popup opens.
+3. Click the first reward square in the right column, highlighted red in the user's screenshot.
+4. Dismiss the reward overlay.
+5. Close the Progress Bonus popup.
+6. Return/back to Map.
+7. Click Shop.
+8. Read key count, roll keys, then check target outfit.
+
+Latest log confirmed the old flow issue:
+
+```text
+Click progress_bonus_button via template progress_bonus_button.png score=1.000 at (221, 782)
+Timed out waiting for target: progress_bonus_claim_top
+RuntimeError: Cannot see required target: progress_bonus_claim_top
+```
+
+Root cause:
+
+- The old flow required this step before clicking:
+
+```text
+wait_for:progress_bonus_claim_top:20
+```
+
+- The template `progress_bonus_claim_top.png` did not match the current popup art/state.
+- Because `wait_for` failed first, the bot never reached the configured fallback point `[390, 195]`.
+- User screenshot showed that fallback point is approximately correct for the red first-gift square when scaled to the Playwright viewport.
+
+Fix:
+
+- Added point-only target:
+
+```yaml
+progress_bonus_first_gift:
+  point: [390, 195]
+  delay_after_sec: 1
+```
+
+- Added point-only target for the Progress Bonus popup X:
+
+```yaml
+progress_bonus_close_x:
+  point: [425, 105]
+  delay_after_sec: 0.8
+```
+
+- Replaced old flow:
+
+```text
+progress_bonus_button
+wait_for:progress_bonus_claim_top:20
+progress_bonus_claim_top
+click_until_gone:reward_overlay:dismiss_anywhere:15:0.8
+close_popup
+```
+
+with:
+
+```text
+progress_bonus_button
+sleep:1.2
+progress_bonus_first_gift
+click_until_gone:reward_overlay:dismiss_anywhere:15:0.8
+progress_bonus_close_x
+```
+
+Validation:
+
+```powershell
+.\.venv\Scripts\python.exe -m compileall -q src run_bot.py
+.\.venv\Scripts\python.exe -c "import sys; sys.path.insert(0,'src'); from pathlib import Path; from hotd_bot.config import load_config; cfg=load_config(Path('config.yaml')); print('ok', len(cfg.flow)); print(cfg.targets['progress_bonus_first_gift'].point, cfg.targets['progress_bonus_close_x'].point); print(cfg.flow[cfg.flow.index('progress_bonus_button')-2:cfg.flow.index('back_arrow')+1])"
+```
+
+Validation output:
+
+```text
+ok 52
+(390, 195) (425, 105)
+['survival_list', 'wait_for:progress_bonus_button:20', 'progress_bonus_button', 'sleep:1.2', 'progress_bonus_first_gift', 'click_until_gone:reward_overlay:dismiss_anywhere:15:0.8', 'progress_bonus_close_x', 'wait_for:ranking_header:20', 'back_arrow']
+```

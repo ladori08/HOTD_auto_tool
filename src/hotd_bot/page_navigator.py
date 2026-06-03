@@ -141,6 +141,13 @@ class PageNavigator:
         save_png(path, page_screenshot_bgr(page))
         self.logger.info("Captured flow screenshot: %s", path)
 
+    def _save_failure_screenshot(self, page: Page, label: str) -> None:
+        safe_label = re.sub(r"[^A-Za-z0-9_.-]+", "_", label).strip("_")[:90]
+        stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+        path = self.cfg.paths.screenshots_dir / "failures" / f"{stamp}_{safe_label}.png"
+        save_png(path, page_screenshot_bgr(page))
+        self.logger.info("Saved failure screenshot: %s", path)
+
     def _pause_for_capture(self, step: str) -> None:
         if not self.capture_dir:
             return
@@ -230,7 +237,7 @@ class PageNavigator:
         deadline = time.monotonic() + timeout_sec
         attempt = 0
         while time.monotonic() < deadline:
-            if self.wait_for_target(page, visible_target_name, timeout_sec=min(0.25, max(0.1, delay_sec * 0.5))):
+            if self.wait_for_target(page, visible_target_name, timeout_sec=max(0.8, delay_sec)):
                 return
             attempt += 1
             self.logger.info(
@@ -241,6 +248,9 @@ class PageNavigator:
             )
             self.click_target(page, tap_target)
             time.sleep(delay_sec)
+            if self.wait_for_target(page, visible_target_name, timeout_sec=max(1.5, delay_sec)):
+                return
+        self._save_failure_screenshot(page, f"failed_tap_until_{tap_target_name}_to_{visible_target_name}")
         raise RuntimeError(f"Target {visible_target_name} did not appear after tapping {tap_target_name}")
 
     def click_until_gone(
