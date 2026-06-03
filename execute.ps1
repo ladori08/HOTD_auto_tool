@@ -24,11 +24,12 @@ Write-Host "HOTD Automation Runner" -ForegroundColor Cyan
 Write-Host "1. Chay 1 lan"
 Write-Host "2. Chay loop lien tuc"
 Write-Host "3. Dry-run 1 lan, khong roll"
+Write-Host "4. Capture flow tung buoc, chup screenshot va khong roll"
 Write-Host ""
 
 do {
-    $choice = Read-Host "Chon che do [1/2/3]"
-} while ($choice -notin @("1", "2", "3"))
+    $choice = Read-Host "Chon che do [1/2/3/4]"
+} while ($choice -notin @("1", "2", "3", "4"))
 
 switch ($choice) {
     "1" {
@@ -42,6 +43,10 @@ switch ($choice) {
     "3" {
         Write-Host "Dang chay dry-run 1 session, khong roll..." -ForegroundColor Yellow
         & $python $runner --once --dry-run
+    }
+    "4" {
+        Write-Host "Dang chay capture-flow. Moi step se doi bam Enter trong console..." -ForegroundColor Yellow
+        & $python $runner --once --capture-flow
     }
 }
 
