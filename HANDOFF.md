@@ -1307,3 +1307,97 @@ ok 52
 (390, 195) (425, 105)
 ['survival_list', 'wait_for:progress_bonus_button:20', 'progress_bonus_button', 'sleep:1.2', 'progress_bonus_first_gift', 'click_until_gone:reward_overlay:dismiss_anywhere:15:0.8', 'progress_bonus_close_x', 'wait_for:ranking_header:20', 'back_arrow']
 ```
+
+## Update 2026-06-04: Key Reading Before Rolling
+
+User reported:
+
+- After opening Shop, the bot appears to "check target" and leave immediately.
+- Desired behavior:
+  - Read current key count.
+  - Roll `x1` for the remainder keys.
+  - Roll `x10` for the remaining groups of ten.
+  - During roll results, scan for target.
+  - If target is found, stop immediately, notify user, and keep browser open.
+  - If target is not found after all planned rolls, restart session.
+
+Log analysis:
+
+```text
+Target visible roll_x1_shop via template rare_roll_x1_shop.png score=0.938 at (123, 474)
+Key OCR attempt 1 failed: Low confidence digit=2 score=0.120
+Key OCR attempt 2 failed: Low confidence digit=2 score=0.120
+Key OCR attempt 3 failed: Low confidence digit=2 score=0.120
+RuntimeError: Cannot read key count after retries: Low confidence digit=2 score=0.120
+```
+
+Interpretation:
+
+- The bot was not scanning target immediately after opening Shop.
+- It reached Shop and found the roll button.
+- It failed at key OCR before any roll happened.
+- Since the session failed, the browser closed/restarted, which looked like it checked and left.
+
+Key crop evidence:
+
+```text
+screenshots/key_region_1780510036.png
+```
+
+The crop clearly showed:
+
+```text
+62
+```
+
+Root cause:
+
+- Existing key OCR used bright thresholding.
+- The Shop key crop has a bright/gray background, so bright thresholding captured too much background.
+- The `62` digits became a bad contour and classification confidence was low.
+- Existing digit templates were also sparse: only `0`, `1`, `2`, and `6`, created from older runtime style.
+
+Fixes:
+
+- Added `dark_outline` OCR mode in `KeyReader`.
+- Added `adaptive_dark` OCR mode as another fallback.
+- `KeyReader` now tries multiple preprocessing modes:
+  - `bright`
+  - `dark_outline`
+  - `adaptive_dark`
+- Added splitting for wide digit boxes. This handles cases where `62` is detected as one connected contour.
+- Added runtime digit templates from the real Shop key crop:
+
+```text
+assets/digit_templates/6_runtime_shop_20260604.png
+assets/digit_templates/2_runtime_shop_20260604.png
+```
+
+Validation on the real crop:
+
+```text
+dark_outline [(76, 44, 30, 44), (106, 44, 30, 44)]
+(62, '62', [1.0, 0.9999999403953552])
+```
+
+Roll order changed:
+
+```yaml
+session:
+  roll_order: "single_first"
+```
+
+This means for `62` keys:
+
+```text
+2 x roll_x1
+6 x roll_x10
+```
+
+Current `RollExecutor` behavior already matches user intent:
+
+- Detects target only after a roll result screenshot.
+- Stops immediately if target is detected.
+- Saves evidence screenshot.
+- Returns found evidence to `SessionController`.
+- `SessionController` beeps and keeps browser open if `keep_browser_on_target` is true.

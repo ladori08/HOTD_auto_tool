@@ -29,7 +29,7 @@ session:
   max_sessions: 0
   keep_browser_on_target: true
   dry_run: false
-  roll_order: ten_first
+  roll_order: single_first
 key_reader:
   region:
     x: 415
