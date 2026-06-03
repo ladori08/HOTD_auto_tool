@@ -343,3 +343,585 @@ Use a private repo because this is game automation code:
 hotd-g123-automation
 ```
 
+## Update 2026-06-03: Code From Other Machine
+
+Current branch after sync:
+
+```text
+test
+```
+
+Current HEAD:
+
+```text
+2d18844 Merge feature/capture-flow-state-waits into test
+```
+
+Feature commit merged into `test`:
+
+```text
+a7892ed Add capture flow and state-aware navigation
+```
+
+Files changed by the new feature:
+
+- `config.yaml`
+- `execute.ps1`
+- `src/hotd_bot/config.py`
+- `src/hotd_bot/main.py`
+- `src/hotd_bot/page_navigator.py`
+- `src/hotd_bot/session_controller.py`
+
+New runtime option:
+
+```powershell
+.\.venv\Scripts\python.exe .\run_bot.py --once --capture-flow
+```
+
+`execute.ps1` now has option `4`:
+
+```text
+Capture flow tung buoc, chup screenshot va khong roll
+```
+
+Capture-flow behavior:
+
+- Saves screenshot before every flow step.
+- Pauses and asks for Enter before each step.
+- Executes the step.
+- Saves screenshot after the step.
+- Waits for visual stable and saves a stable screenshot.
+- Sets `dry_run=True`, so it stops before key reading/rolling.
+
+New `PageNavigator` flow commands:
+
+- `wait_for:<target>:<timeout>` waits until a template target is visible, and fails if not visible.
+- `optional_wait_for:<target>:<timeout>` waits but does not fail.
+- `tap_until:<tap_target>:<visible_target>:<timeout>:<delay>` repeatedly clicks one target until another template appears.
+
+Current `config.yaml` flow after the new feature:
+
+```yaml
+flow:
+  - "wait_stable"
+  - "optional:close_popup"
+  - "wait_stable"
+  - "dismiss_anywhere"
+  - "tap_until:menu_button:exit_pause:60:1.0"
+  - "wait_stable"
+  - "exit_pause"
+  - "wait_stable"
+  - "exit_defeat"
+  - "wait_stable"
+  - "repeat:dismiss_anywhere:4:1.0"
+  - "wait_stable"
+  - "optional:close_popup"
+  - "wait_stable"
+  - "dismiss_anywhere"
+  - "wait_stable"
+  - "map_tab"
+  - "wait_stable"
+  - "survival_list"
+  - "wait_stable"
+  - "progress_bonus_button"
+  - "wait_stable"
+  - "claim_bonus_first"
+  - "wait_stable"
+  - "dismiss_anywhere"
+  - "wait_stable"
+  - "back_arrow"
+  - "wait_stable"
+  - "shop_tab"
+  - "wait_for:roll_x1_shop:20"
+```
+
+Important note:
+
+- `map_tab` is currently configured at point `[45, 765]` and bottom-left region. In the original screenshots, Map is bottom-right. Confirm whether this is intentional or a config mistake.
+
+## Update 2026-06-03: User Video Analysis
+
+User provided a Bandicam recording:
+
+```text
+C:\Users\Admin\Videos\Bandicam\bandicam 2026-06-03 10-37-38-774.mp4
+```
+
+Video metadata:
+
+- Resolution: `496x908`
+- FPS: `30`
+- Duration: about `119.5s`
+- Recording includes full Coc Coc window and right sidebar, not just Playwright page viewport.
+
+Extracted analysis frames were saved under:
+
+```text
+screenshots/video_analysis/
+```
+
+These are runtime/debug outputs and are ignored by git.
+
+Observed high-level flow from video:
+
+1. Page loads from black screen into HOTD loading splash.
+2. Game enters `Stg.1-Abandoned School 1`.
+3. User waits on stage screen.
+4. A yellow dialogue banner appears.
+5. User opens pause/menu.
+6. Pause popup appears.
+7. User clicks blue `Exit`.
+8. Defeat reward popup appears.
+9. User clicks blue `Exit` again.
+10. Stage main screen appears with bottom nav.
+11. User dismisses level-up/story/advertising popups by clicking anywhere and/or close X.
+12. User opens a Server popup, switches from `In Progress` to `All Servers`, then closes/backs out.
+13. User eventually reaches `Ranking`.
+14. User clicks `Progress Bonus`.
+15. Progress Bonus popup appears.
+16. User clicks a claimable reward in the right reward column.
+17. Yellow reward overlay appears, then is dismissed.
+18. User returns to Ranking.
+19. User opens Shop.
+20. Shop screen shows key count `62`.
+21. User scrolls/positions Shop so `Rare Supply Box` buttons are visible.
+22. User clicks `Rare Supply Box` `x10`, not `x1`.
+23. Roll result screen appears.
+24. User keeps clicking `x10`.
+25. Key count decreases `62 -> 52 -> 42 -> 32 -> 22 -> 12 -> 2`.
+26. At key count `2`, the `x10` button changes to a red gem cost button (`2500`), and the x1 button remains available.
+27. User screenshot shows a target-like item appeared during roll results.
+28. A Coc Coc translate popup appears near the end. It can block clicks and should be dismissed or disabled robustly.
+
+Observed difference from original spec:
+
+- Original spec said to use leftover `x1` rolls first, then `x10`.
+- Video behavior uses `x10` first repeatedly until fewer than 10 keys remain.
+- Video does not clearly show whether the final 2 keys should be rolled via `x1`; recording appears to stop while 2 keys remain and target is visible.
+
+This requires user confirmation before changing `RollPlanner`/`RollExecutor`.
+
+Candidate target from user-provided screenshot:
+
+- User said one desired item appeared in the test recording.
+- The screenshot contains at least two plausible rare/target items:
+  - Orange character portrait item in row 2, column 2.
+  - Purple/yellow `Leg Gear` item in row 2, column 5, with top banner text saying got `Leg Gear`.
+- A candidate crop was created but placed outside active detector templates to avoid runtime changes before confirmation:
+
+```text
+assets/target_candidates/target_leg_gear_roll_result_01.png
+```
+
+Important detector issue found during analysis:
+
+- Current `TargetDetector` can match `bonus_item_seed_01.png` strongly on the provided roll screenshot, but it may match the wrong slot/item depending on region/grid.
+- This means target templates and result slot grid need cleanup after the desired target item is confirmed.
+- Do not blindly keep all seed templates in `assets/target_templates`; move unrelated templates out or split by target class.
+
+Open questions for user:
+
+1. In the provided screenshot, which exact item is the desired target?
+2. Are both the orange character item and the purple/yellow `Leg Gear` item targets, or only one of them?
+3. Should the bot now follow the video roll order, i.e. run `x10` first until fewer than 10 keys remain, then optionally `x1`?
+4. If target is found before all keys are spent, should the bot still finish all remaining keys or stop immediately and keep browser open?
+5. Should Coc Coc translate popup always be dismissed by clicking `No`, or should browser launch disable translation more aggressively?
+
+Recommended next implementation after answers:
+
+- Add `roll_order` config, e.g. `single_first` vs `ten_first`.
+- Add a `translate_no` target and optional wait/click into roll flow or global popup handling.
+- Replace seed target templates with confirmed real templates from video/user screenshots.
+- Update detector grid/result region using actual roll result coordinates from the `496x908` recording translated to Playwright viewport coordinates.
+- Add debug screenshot when `key_count=0` and stop instead of restarting immediately.
+
+## Update 2026-06-03: Startup Wait Fix
+
+User observed that at the very beginning the browser/page sits still for a long time and the log only shows activity much later.
+
+Latest log confirmed the delay:
+
+```text
+11:07:20 Session 1 started.
+11:08:13 Canvas wait timed out.
+```
+
+Root cause:
+
+- `PageNavigator.wait_page_ready()` waited for `page.locator("canvas").first.wait_for(...)`.
+- `canvas_wait_sec` was `45`.
+- The game screen can load/render without a Playwright-visible `canvas`, so this became a fixed dead wait.
+
+Changes made:
+
+- `browser_controller.py` now logs:
+  - browser launch duration
+  - navigation start
+  - navigation commit duration
+- `page.goto()` now waits for `commit` instead of `domcontentloaded`.
+- `page_navigator.py` now logs before/after DOMContentLoaded and network-idle waits.
+- `canvas_wait_sec` in `config.yaml` was reduced from `45` to `3`.
+- Added screenshot-based startup monitor:
+  - logs grayscale `mean`, `std`, `diff`, and URL every few seconds
+  - proceeds when the screen is non-blank
+  - avoids silent waits during black/loading screens
+
+New config fields:
+
+```yaml
+timeouts:
+  canvas_wait_sec: 3
+  startup_visual_timeout_sec: 60
+  startup_log_interval_sec: 5
+  startup_non_blank_mean: 8
+  startup_non_blank_std: 8
+```
+
+Expected new startup logs:
+
+```text
+Browser launched in ...
+Navigating to ...
+Navigation committed in ...
+Waiting for DOMContentLoaded.
+DOMContentLoaded reached.
+Waiting briefly for network idle.
+Canvas wait timed out after 3.0s; switching to screenshot startup checks.
+Startup visual check mean=... std=... diff=... url=...
+Startup screen is non-blank ...
+```
+
+If startup still advances too early while screen is black, increase:
+
+```yaml
+startup_non_blank_mean
+startup_non_blank_std
+```
+
+If startup waits too long even when loading splash is visible, decrease those values.
+
+## Update 2026-06-03: Pause/Menu Button Coordinate Fix
+
+User reported that the bot likely missed the `||` pause/menu button, so the pause menu did not appear.
+
+Root cause:
+
+- `menu_button` in `config.yaml` was configured as:
+
+```yaml
+point: [425, 42]
+```
+
+- In the video, the `||` pause/menu button is at the top-left of the game viewport, not top-right.
+- `[425, 42]` is near the top-right speed/overlay area and will not open the pause menu.
+
+Fix:
+
+- Added UI template:
+
+```text
+assets/ui_templates/menu_pause_button.png
+```
+
+- Updated `menu_button`:
+
+```yaml
+menu_button:
+  template: "menu_pause_button.png"
+  region: { x: 0, y: 0, w: 70, h: 80 }
+  threshold: 0.70
+  point: [28, 32]
+```
+
+Validation:
+
+- Tested against video frame `frame_0160_016p0s.png` cropped to page viewport.
+- Template matched at center `(28, 32)` with score `1.0`.
+
+## Update 2026-06-03: User-Defined State Scan Flow
+
+User provided the final intended behavior as a state-driven sequence rather than a fixed blind click list.
+
+New requested flow:
+
+1. Scan screen; if it looks like stage/story screen with the `||` pause/menu icon, click the `||` icon about 2 times per second until the pause popup appears.
+2. On pause popup, click blue `Exit`.
+3. On defeat/reward popup, click blue `Exit` again.
+4. On post-defeat/main screen, click/dismiss popups one by one while rescanning after each click until transient popup disappears.
+5. On main stage screen, click user avatar top-left.
+6. On Game Settings, click `Select Server`.
+7. On Server selection:
+   - click `All Servers`
+   - click range `60-51`
+   - click server `S58`
+8. Page reloads.
+9. Wait for page reload, then repeat steps 1-4.
+10. On main stage screen, click `Map` bottom-right. It may require one or two clicks due to tutorial/level-up overlays.
+11. On Map, click `Survival List`.
+12. On Ranking, click `Progress Bonus`.
+13. On Progress Bonus, click the top reward box.
+14. On reward overlay, click anywhere to dismiss.
+15. Back on Progress Bonus, click top-right `X`.
+16. Back on Ranking, click bottom-left back arrow.
+17. Back on Map, click `Shop` bottom-left.
+18. On Shop, read key count and start opening keys.
+19. During key opening, if an outfit matches target outfit templates, stop immediately, notify user, and keep the browser/tab open.
+
+Code/config changes made:
+
+- Added state reference images under:
+
+```text
+assets/state_references/
+```
+
+- Added UI/state templates under:
+
+```text
+assets/ui_templates/
+```
+
+New key UI templates include:
+
+- `state_main_stage_start_button.png`
+- `user_avatar_top_left.png`
+- `select_server_button.png`
+- `all_servers_tab.png`
+- `server_range_60_51.png`
+- `server_s58_row.png`
+- `story_popup_paper.png`
+- `level_up_banner.png`
+- `ad_popup_saeko.png`
+- `survival_list_map.png`
+- `state_ranking_header.png`
+- `progress_bonus_claim_top.png`
+- `reward_overlay_banner.png`
+- `state_defeat_title.png`
+- `menu_pause_button.png`
+
+- Added active target outfit directory:
+
+```text
+assets/target_outfits/
+```
+
+- `config.yaml` now uses:
+
+```yaml
+paths:
+  target_templates_dir: "assets/target_outfits"
+```
+
+Active target templates currently include target outfit 1/2 locked/unlocked crops.
+
+- `assets/target_candidates/` holds non-active candidate crops that should not be scanned at runtime.
+- `outfit_drawn_candidate.png` was moved to `assets/target_candidates/` because it caused a false-positive and may only be a draw-screen illustration, not the real target.
+
+New PageNavigator command:
+
+```text
+click_until_gone:<visible_target>:<click_target>:<timeout>:<delay>
+```
+
+Behavior:
+
+- Scan for `visible_target`.
+- If visible, click `click_target`.
+- Wait delay.
+- Scan again.
+- Stop when target disappears or timeout is reached.
+
+Roll behavior changed:
+
+- `session.roll_order` added.
+- Current config:
+
+```yaml
+session:
+  roll_order: "ten_first"
+```
+
+- `RollExecutor` now supports:
+  - `ten_first`
+  - `single_first`
+- Current behavior matches the user video: roll x10 first, then x1 remainder.
+- `RollExecutor` now stops immediately when target is detected, saves evidence, and returns to `SessionController`, which keeps the browser open.
+
+Target priority:
+
+- `TargetDetector` now prioritizes templates whose filename starts with `target_outfit1`.
+- If target_outfit1 matches, it returns immediately.
+- Only if target_outfit1 is not found does it scan secondary target templates.
+
+Current caveat:
+
+- The target outfit detector was tested against `outfit_drawn.png`; after moving the candidate crop out of active templates, it no longer false-positives on that screenshot.
+- Need real roll-result screenshots containing target_outfit1/2 to validate detection score and slot grid.
+
+## Update 2026-06-03: Character Skill Popup Blocker
+
+Latest log:
+
+```text
+Target gone: story_popup
+Click until gone level_up_popup via dismiss_anywhere attempt=1
+Target gone: level_up_popup
+Target gone: ad_popup
+Timed out waiting for target: main_stage
+```
+
+Screenshot showed the actual blocker:
+
+- Character/skill popup for `Saeko Busujima` remained on screen after level-up.
+- Flow did not know this state, so it waited for `main_stage` and timed out.
+
+Fix:
+
+- Added reference:
+
+```text
+assets/state_references/character_skill_saeko.png
+```
+
+- Added template:
+
+```text
+assets/ui_templates/character_skill_saeko_banner.png
+```
+
+- Added config target:
+
+```yaml
+character_skill_popup:
+  template: "character_skill_saeko_banner.png"
+  region: { x: 0, y: 480, w: 455, h: 280 }
+  threshold: 0.72
+```
+
+- Added this step after `level_up_popup` dismissal in both pre-server-change and post-server-change flow sections:
+
+```text
+click_until_gone:character_skill_popup:dismiss_anywhere:25:0.8
+```
+
+Validation:
+
+- Template tested against video frame `frame_0340_034p0s.png`.
+- Match score: `1.0`.
+- Match center: `(232, 621)` in page viewport coordinates.
+
+## Update 2026-06-03: Ad Close X and Avatar Tutorial Click
+
+User reported two issues:
+
+1. `10000 Coin` ad popup did not close; likely X coordinate was wrong.
+2. Avatar click may be consumed by the level-up/tutorial hand overlay, so one avatar click may only dismiss the tutorial rather than open Game Settings.
+
+Latest log confirmed ad close issue:
+
+```text
+Click until gone ad_popup via close_popup attempt=1
+Failed to click target: close_popup
+...
+Target still visible after click_until_gone timeout: ad_popup
+```
+
+Fix for ad:
+
+- Added reference:
+
+```text
+assets/state_references/ad_popup_10000_coin_current.png
+```
+
+- Added template:
+
+```text
+assets/ui_templates/ad_close_x_top_right.png
+```
+
+- Added config target:
+
+```yaml
+ad_close_x:
+  template: "ad_close_x_top_right.png"
+  region: { x: 390, y: 20, w: 65, h: 80 }
+  point: [430, 45]
+```
+
+- Changed flow from:
+
+```text
+click_until_gone:ad_popup:close_popup:10:0.8
+```
+
+to:
+
+```text
+click_until_gone:ad_popup:ad_close_x:10:0.8
+```
+
+Validation:
+
+- `ad_close_x` matched the new screenshot at page coordinate `(427, 48)` with score `1.0`.
+
+Fix for avatar:
+
+- `user_avatar` now has `wait_stable_before_click: false` to avoid waiting forever on animated tutorial overlays.
+- Flow changed from one avatar click:
+
+```text
+user_avatar
+wait_stable
+select_server_button
+```
+
+to:
+
+```text
+tap_until:user_avatar:select_server_button:20:1.0
+wait_stable
+select_server_button
+```
+
+This repeatedly clicks avatar until the `Select Server` button is visible, handling the case where the first click only dismisses tutorial/level-up guidance.
+
+## Update 2026-06-03: Speed Tuning
+
+User reported the one-session run works but feels too slow.
+
+Main causes found from logs:
+
+- `visual_stable_timeout_sec` was `30`, so animated screens could pause the bot for 30s.
+- Many template/fallback clicks had `wait_stable_before_click` enabled, causing extra waits even when the intended button was already detected.
+- `tap_until` waited up to `0.8s` for the visible target before each tap, so the pause/menu click loop was slower than requested.
+- Roll result wait was `8s`, making key opening slow.
+
+Speed changes:
+
+```yaml
+timeouts:
+  result_wait_sec: 3
+  visual_stable_sec: 0.6
+  visual_stable_timeout_sec: 6
+  visual_check_interval_sec: 0.25
+  visual_diff_threshold: 4.0
+```
+
+Other config speed changes:
+
+- `sleep:5` after S58 selection changed to `sleep:3`.
+- Most navigation targets now use `wait_stable_before_click: false`.
+- Navigation click delays were reduced to `0.4s-1.0s` depending on transition cost.
+- `server_s58` remains slower at `2s` because selecting a server starts a reload.
+
+Code change:
+
+- `tap_until_visible()` no longer waits a fixed `0.8s` before every tap.
+- It now waits `min(0.25, max(0.1, delay_sec * 0.5))`, so with `delay_sec=0.5` it scans quickly and taps closer to the requested 2 clicks/sec pace.
+
+Rollback knobs if accuracy drops:
+
+- If clicks happen too early, increase `visual_stable_sec` to `0.8` or `1.0`.
+- If animated screens still timeout too often, increase `visual_diff_threshold` to `5.0`.
+- If roll detection happens before results fully appear, increase `result_wait_sec` to `4` or `5`.

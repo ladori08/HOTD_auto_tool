@@ -76,6 +76,10 @@ class TimeoutsConfig:
     session_sec: float = 900.0
     result_wait_sec: float = 8.0
     canvas_wait_sec: float = 45.0
+    startup_visual_timeout_sec: float = 60.0
+    startup_log_interval_sec: float = 5.0
+    startup_non_blank_mean: float = 8.0
+    startup_non_blank_std: float = 8.0
     visual_stable_sec: float = 1.2
     visual_stable_timeout_sec: float = 30.0
     visual_check_interval_sec: float = 0.4
@@ -108,6 +112,7 @@ class SessionConfig:
     keep_browser_on_target: bool = True
     dry_run: bool = False
     capture_flow: bool = False
+    roll_order: str = "ten_first"
 
 
 @dataclass

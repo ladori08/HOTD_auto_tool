@@ -26,17 +26,82 @@ class PageNavigator:
             self.capture_dir.mkdir(parents=True, exist_ok=True)
 
     def wait_page_ready(self, page: Page) -> None:
-        page.wait_for_load_state("domcontentloaded", timeout=int(self.cfg.timeouts.page_load_sec * 1000))
+        self.logger.info("Waiting for DOMContentLoaded.")
+        try:
+            page.wait_for_load_state("domcontentloaded", timeout=int(self.cfg.timeouts.page_load_sec * 1000))
+            self.logger.info("DOMContentLoaded reached.")
+        except Exception:
+            self.logger.warning(
+                "DOMContentLoaded wait timed out after %.1fs; continuing with screenshot startup checks.",
+                self.cfg.timeouts.page_load_sec,
+            )
+        self.logger.info("Waiting briefly for network idle.")
         try:
             page.wait_for_load_state("networkidle", timeout=15_000)
+            self.logger.info("Network idle reached.")
         except Exception:
             self.logger.warning("Network idle wait timed out; continuing with visual flow.")
-        try:
-            page.locator("canvas").first.wait_for(timeout=int(self.cfg.timeouts.canvas_wait_sec * 1000))
-            self.logger.info("Canvas detected.")
-        except Exception:
-            self.logger.warning("Canvas wait timed out; continuing with screenshot stability checks.")
+        if self.cfg.timeouts.canvas_wait_sec > 0:
+            try:
+                page.locator("canvas").first.wait_for(timeout=int(self.cfg.timeouts.canvas_wait_sec * 1000))
+                self.logger.info("Canvas detected.")
+            except Exception:
+                self.logger.warning(
+                    "Canvas wait timed out after %.1fs; switching to screenshot startup checks.",
+                    self.cfg.timeouts.canvas_wait_sec,
+                )
+        self.wait_startup_visual(page)
         self.wait_visual_stable(page, reason="initial page ready")
+
+    def wait_startup_visual(self, page: Page) -> bool:
+        deadline = time.monotonic() + self.cfg.timeouts.startup_visual_timeout_sec
+        next_log = time.monotonic()
+        previous: np.ndarray | None = None
+        last_mean = 0.0
+        last_std = 0.0
+        last_diff = 0.0
+
+        while time.monotonic() < deadline:
+            current = page_screenshot_bgr(page)
+            gray = cv2.cvtColor(current, cv2.COLOR_BGR2GRAY)
+            small = cv2.resize(gray, (0, 0), fx=0.25, fy=0.25, interpolation=cv2.INTER_AREA)
+            last_mean = float(small.mean())
+            last_std = float(small.std())
+            if previous is not None:
+                last_diff = float(cv2.absdiff(previous, small).mean())
+
+            if time.monotonic() >= next_log:
+                self.logger.info(
+                    "Startup visual check mean=%.2f std=%.2f diff=%.2f url=%s",
+                    last_mean,
+                    last_std,
+                    last_diff,
+                    page.url,
+                )
+                next_log = time.monotonic() + self.cfg.timeouts.startup_log_interval_sec
+
+            if (
+                last_mean >= self.cfg.timeouts.startup_non_blank_mean
+                and last_std >= self.cfg.timeouts.startup_non_blank_std
+            ):
+                self.logger.info(
+                    "Startup screen is non-blank mean=%.2f std=%.2f diff=%.2f",
+                    last_mean,
+                    last_std,
+                    last_diff,
+                )
+                return True
+
+            previous = small
+            time.sleep(self.cfg.timeouts.visual_check_interval_sec)
+
+        self.logger.warning(
+            "Startup visual wait timed out mean=%.2f std=%.2f diff=%.2f",
+            last_mean,
+            last_std,
+            last_diff,
+        )
+        return False
 
     def wait_visual_stable(self, page: Page, *, reason: str) -> bool:
         deadline = time.monotonic() + self.cfg.timeouts.visual_stable_timeout_sec
@@ -165,7 +230,7 @@ class PageNavigator:
         deadline = time.monotonic() + timeout_sec
         attempt = 0
         while time.monotonic() < deadline:
-            if self.wait_for_target(page, visible_target_name, timeout_sec=0.8):
+            if self.wait_for_target(page, visible_target_name, timeout_sec=min(0.25, max(0.1, delay_sec * 0.5))):
                 return
             attempt += 1
             self.logger.info(
@@ -177,6 +242,38 @@ class PageNavigator:
             self.click_target(page, tap_target)
             time.sleep(delay_sec)
         raise RuntimeError(f"Target {visible_target_name} did not appear after tapping {tap_target_name}")
+
+    def click_until_gone(
+        self,
+        page: Page,
+        visible_target_name: str,
+        click_target_name: str,
+        timeout_sec: float,
+        delay_sec: float,
+    ) -> None:
+        visible_target = self.cfg.targets.get(visible_target_name)
+        click_target = self.cfg.targets.get(click_target_name)
+        if not visible_target:
+            raise KeyError(f"Visible target not configured: {visible_target_name}")
+        if not click_target:
+            raise KeyError(f"Click target not configured: {click_target_name}")
+
+        deadline = time.monotonic() + timeout_sec
+        attempt = 0
+        while time.monotonic() < deadline:
+            if not self.find_target(page, visible_target):
+                self.logger.info("Target gone: %s", visible_target_name)
+                return
+            attempt += 1
+            self.logger.info(
+                "Click until gone %s via %s attempt=%s",
+                visible_target_name,
+                click_target_name,
+                attempt,
+            )
+            self.click_target(page, click_target)
+            time.sleep(delay_sec)
+        self.logger.warning("Target still visible after click_until_gone timeout: %s", visible_target_name)
 
     def click_named(self, page: Page, name: str) -> None:
         if name.startswith("sleep:"):
@@ -206,6 +303,16 @@ class PageNavigator:
                 page,
                 tap_target_name,
                 visible_target_name,
+                timeout_sec=float(timeout_sec),
+                delay_sec=float(delay_sec),
+            )
+            return
+        if name.startswith("click_until_gone:"):
+            _, visible_target_name, click_target_name, timeout_sec, delay_sec = name.split(":", 4)
+            self.click_until_gone(
+                page,
+                visible_target_name,
+                click_target_name,
                 timeout_sec=float(timeout_sec),
                 delay_sec=float(delay_sec),
             )

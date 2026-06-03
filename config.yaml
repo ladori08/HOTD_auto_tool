@@ -1,53 +1,64 @@
 browser:
-  url: "https://h5.g123.jp/game/hotd?lang=en"
-  executable_path:
+  url: https://h5.g123.jp/game/hotd?lang=en
+  executable_path: null
   viewport_width: 455
   viewport_height: 810
   slow_mo_ms: 0
   launch_timeout_sec: 45
-
 paths:
-  ui_templates_dir: "assets/ui_templates"
-  target_templates_dir: "assets/target_templates"
-  digit_templates_dir: "assets/digit_templates"
-  screenshots_dir: "screenshots"
-  logs_dir: "logs"
-
+  ui_templates_dir: assets/ui_templates
+  target_templates_dir: assets/target_outfits
+  digit_templates_dir: assets/digit_templates
+  screenshots_dir: screenshots
+  logs_dir: logs
 timeouts:
   page_load_sec: 60
   loading_sec: 60
   session_sec: 900
-  result_wait_sec: 8
-  canvas_wait_sec: 45
-  visual_stable_sec: 1.2
-  visual_stable_timeout_sec: 30
-  visual_check_interval_sec: 0.4
-  visual_diff_threshold: 1.5
-
+  result_wait_sec: 3
+  canvas_wait_sec: 3
+  startup_visual_timeout_sec: 60
+  startup_log_interval_sec: 5
+  startup_non_blank_mean: 8
+  startup_non_blank_std: 8
+  visual_stable_sec: 0.6
+  visual_stable_timeout_sec: 6
+  visual_check_interval_sec: 0.25
+  visual_diff_threshold: 4.0
 session:
   max_sessions: 0
   keep_browser_on_target: true
   dry_run: false
-
+  roll_order: ten_first
 key_reader:
-  # Page viewport coordinates, not full desktop/browser coordinates.
-  # Default targets the key count at the top-right resource bar on the Shop screen.
-  region: { x: 415, y: 10, w: 40, h: 22 }
+  region:
+    x: 415
+    y: 10
+    w: 40
+    h: 22
   min_confidence: 0.62
   retries: 3
   retry_delay_sec: 1
   threshold: 160
   scale: 4
   dom_selectors:
-    - "[data-key-count]"
-    - ".key-count"
-    - ".item-key-count"
-
+  - '[data-key-count]'
+  - .key-count
+  - .item-key-count
 detector:
-  # Result item area for x1 and x10 roll screens.
-  result_region: { x: 25, y: 245, w: 405, h: 190 }
+  result_region:
+    x: 25
+    y: 245
+    w: 405
+    h: 190
   threshold: 0.72
-  scales: [0.75, 0.85, 0.95, 1.0, 1.1, 1.2]
+  scales:
+  - 0.75
+  - 0.85
+  - 0.95
+  - 1.0
+  - 1.1
+  - 1.2
   mask_lock: true
   slot_grid:
     x: 35
@@ -58,183 +69,465 @@ detector:
     slot_h: 78
     gap_x: 16
     gap_y: 15
-
 targets:
   dismiss_anywhere:
-    # Safe center tap used for story/dialog/level-up screens where any click advances or dismisses.
-    point: [225, 405]
+    point:
+    - 225
+    - 405
     retries: 1
-    delay_after_sec: 0.8
+    delay_after_sec: 0.35
     wait_stable_before_click: false
-
   menu_button:
-    # Top-right pause/menu button with the "||" icon.
-    point: [425, 42]
+    template: menu_pause_button.png
+    region:
+      x: 0
+      y: 0
+      w: 70
+      h: 80
+    threshold: 0.7
+    point:
+    - 28
+    - 32
     retries: 1
-    delay_after_sec: 0.5
+    timeout_sec: 0.3
+    delay_after_sec: 0
     wait_stable_before_click: false
-
-  progress_bonus_button:
-    template: "progress_bonus_button.png"
-    region: { x: 120, y: 735, w: 210, h: 70 }
-    threshold: 0.76
-    retries: 2
-    timeout_sec: 4
-    delay_after_sec: 1
-
-  initial_reward_item:
-    # Red-boxed reward/item in the progress bonus panel.
-    point: [390, 196]
-    retries: 6
-    delay_after_sec: 1.5
-
-  claim_bonus_first:
-    # First icon in the right-side reward column on the Progress Bonus screen.
-    point: [390, 196]
-    retries: 2
-    delay_after_sec: 1.5
-
-  exit_pause:
-    template: "exit_blue_pause.png"
-    region: { x: 20, y: 660, w: 220, h: 90 }
-    threshold: 0.76
+  main_stage:
+    template: state_main_stage_start_button.png
+    region:
+      x: 90
+      y: 570
+      w: 290
+      h: 110
+    threshold: 0.7
+    retries: 1
+    timeout_sec: 6
+  user_avatar:
+    template: user_avatar_top_left.png
+    region:
+      x: 0
+      y: 0
+      w: 130
+      h: 105
+    threshold: 0.7
+    point:
+    - 50
+    - 45
     retries: 3
     timeout_sec: 8
-    delay_after_sec: 1
-
-  exit_defeat:
-    template: "exit_blue_defeat.png"
-    region: { x: 100, y: 650, w: 260, h: 110 }
-    threshold: 0.76
+    delay_after_sec: 0.6
+    wait_stable_before_click: false
+  select_server_button:
+    template: select_server_button.png
+    region:
+      x: 220
+      y: 650
+      w: 220
+      h: 95
+    threshold: 0.72
+    point:
+    - 340
+    - 685
+    retries: 3
+    timeout_sec: 8
+    delay_after_sec: 0.6
+    wait_stable_before_click: false
+  all_servers_tab:
+    template: all_servers_tab.png
+    region:
+      x: 240
+      y: 700
+      w: 140
+      h: 85
+    threshold: 0.72
+    point:
+    - 314
+    - 730
+    retries: 3
+    timeout_sec: 8
+    delay_after_sec: 0.4
+    wait_stable_before_click: false
+  server_range_60_51:
+    template: server_range_60_51.png
+    region:
+      x: 0
+      y: 360
+      w: 175
+      h: 105
+    threshold: 0.72
+    point:
+    - 92
+    - 415
+    retries: 3
+    timeout_sec: 8
+    delay_after_sec: 0.4
+    wait_stable_before_click: false
+  server_s58:
+    template: server_s58_row.png
+    region:
+      x: 130
+      y: 230
+      w: 315
+      h: 115
+    threshold: 0.72
+    point:
+    - 270
+    - 287
     retries: 3
     timeout_sec: 8
     delay_after_sec: 2
-
-  main_screen_click:
-    # Default: Survivor List building on map. Adjust if your "image 4" click target differs.
-    template: "survivor_list_building.png"
-    region: { x: 140, y: 180, w: 150, h: 130 }
-    threshold: 0.70
-    point: [216, 240]
+    wait_stable_before_click: false
+  story_popup:
+    template: story_popup_paper.png
+    region:
+      x: 30
+      y: 90
+      w: 400
+      h: 650
+    threshold: 0.3
+    retries: 1
+    timeout_sec: 2
+  level_up_popup:
+    template: level_up_banner.png
+    region:
+      x: 0
+      y: 210
+      w: 455
+      h: 240
+    threshold: 0.7
+    retries: 1
+    timeout_sec: 2
+  character_skill_popup:
+    template: character_skill_saeko_banner.png
+    region:
+      x: 0
+      y: 480
+      w: 455
+      h: 280
+    threshold: 0.72
+    retries: 1
+    timeout_sec: 2
+  ad_popup:
+    template: ad_popup_saeko.png
+    region:
+      x: 25
+      y: 30
+      w: 410
+      h: 760
+    threshold: 0.3
+    retries: 1
+    timeout_sec: 2
+  ad_close_x:
+    template: ad_close_x_top_right.png
+    region:
+      x: 390
+      y: 20
+      w: 65
+      h: 80
+    threshold: 0.7
+    point:
+    - 430
+    - 45
+    retries: 2
+    timeout_sec: 2
+    delay_after_sec: 0.5
+    wait_stable_before_click: false
+  reward_overlay:
+    template: reward_overlay_banner.png
+    region:
+      x: 0
+      y: 280
+      w: 455
+      h: 210
+    threshold: 0.7
+    retries: 1
+    timeout_sec: 2
+  ranking_header:
+    template: state_ranking_header.png
+    region:
+      x: 120
+      y: 20
+      w: 250
+      h: 80
+    threshold: 0.72
+    retries: 1
+    timeout_sec: 8
+  progress_bonus_claim_top:
+    template: progress_bonus_claim_top.png
+    region:
+      x: 335
+      y: 120
+      w: 100
+      h: 100
+    threshold: 0.6
+    point:
+    - 390
+    - 195
+    retries: 3
+    timeout_sec: 8
+    delay_after_sec: 0.5
+    wait_stable_before_click: false
+  progress_bonus_button:
+    template: progress_bonus_button.png
+    region:
+      x: 120
+      y: 735
+      w: 210
+      h: 70
+    threshold: 0.76
     retries: 2
     timeout_sec: 4
-    delay_after_sec: 0.8
-
-  survival_list:
-    # Survival List entry/building after entering Map.
-    template: "survivor_list_building.png"
-    region: { x: 120, y: 150, w: 210, h: 180 }
-    threshold: 0.70
-    point: [216, 240]
+    delay_after_sec: 0.5
+    wait_stable_before_click: false
+  initial_reward_item:
+    point:
+    - 390
+    - 196
+    retries: 6
+    delay_after_sec: 0.5
+  claim_bonus_first:
+    point:
+    - 390
+    - 196
+    retries: 2
+    delay_after_sec: 0.5
+  exit_pause:
+    template: exit_blue_pause.png
+    region:
+      x: 20
+      y: 660
+      w: 220
+      h: 90
+    threshold: 0.76
+    retries: 3
+    timeout_sec: 8
+    delay_after_sec: 0.5
+    wait_stable_before_click: false
+  exit_defeat:
+    template: exit_blue_defeat.png
+    region:
+      x: 100
+      y: 650
+      w: 260
+      h: 110
+    threshold: 0.76
+    point:
+    - 236
+    - 696
     retries: 3
     timeout_sec: 8
     delay_after_sec: 1
-
+    wait_stable_before_click: false
+  defeat_screen:
+    template: state_defeat_title.png
+    region:
+      x: 70
+      y: 90
+      w: 330
+      h: 100
+    threshold: 0.72
+    retries: 1
+    timeout_sec: 6
+  main_screen_click:
+    template: survivor_list_building.png
+    region:
+      x: 140
+      y: 180
+      w: 150
+      h: 130
+    threshold: 0.7
+    point:
+    - 216
+    - 240
+    retries: 2
+    timeout_sec: 4
+    delay_after_sec: 0.4
+  survival_list:
+    template: survival_list_map.png
+    region:
+      x: 120
+      y: 150
+      w: 210
+      h: 180
+    threshold: 0.7
+    point:
+    - 216
+    - 240
+    retries: 3
+    timeout_sec: 8
+    delay_after_sec: 0.5
+    wait_stable_before_click: false
   close_popup:
-    template: "close_yellow_x.png"
-    region: { x: 395, y: 20, w: 60, h: 70 }
+    template: close_yellow_x.png
+    region:
+      x: 395
+      y: 20
+      w: 60
+      h: 70
     threshold: 0.72
     retries: 1
     timeout_sec: 3
-    delay_after_sec: 0.8
-
+    delay_after_sec: 0.4
+    wait_stable_before_click: false
   popup_claim_area:
-    point: [235, 370]
+    point:
+    - 235
+    - 370
     retries: 1
-    delay_after_sec: 1
-
+    delay_after_sec: 0.5
   back_arrow:
-    template: "back_arrow.png"
-    region: { x: 0, y: 735, w: 95, h: 75 }
+    template: back_arrow.png
+    region:
+      x: 0
+      y: 735
+      w: 95
+      h: 75
     threshold: 0.64
-    point: [35, 785]
+    point:
+    - 35
+    - 785
     retries: 2
     timeout_sec: 5
-    delay_after_sec: 1
-
+    delay_after_sec: 0.5
+    wait_stable_before_click: false
   shop_tab:
-    template: "shop_tab.png"
-    region: { x: 0, y: 710, w: 100, h: 100 }
+    template: shop_tab.png
+    region:
+      x: 0
+      y: 710
+      w: 100
+      h: 100
     threshold: 0.72
-    point: [45, 765]
+    point:
+    - 45
+    - 765
     retries: 3
     timeout_sec: 8
-    delay_after_sec: 2.5
-
+    delay_after_sec: 1
+    wait_stable_before_click: false
   map_tab:
-    template: "map_tab.png"
-    region: { x: 0, y: 710, w: 120, h: 100 }
+    template: map_tab.png
+    region:
+      x: 355
+      y: 710
+      w: 100
+      h: 100
     threshold: 0.72
-    point: [45, 765]
-    retries: 2
-    timeout_sec: 5
-    delay_after_sec: 1
-
+    point:
+    - 410
+    - 765
+    retries: 3
+    timeout_sec: 8
+    delay_after_sec: 0.5
+    wait_stable_before_click: false
   roll_x1_shop:
-    template: "rare_roll_x1_shop.png"
-    region: { x: 20, y: 420, w: 215, h: 110 }
+    template: rare_roll_x1_shop.png
+    region:
+      x: 20
+      y: 420
+      w: 215
+      h: 110
     threshold: 0.72
-    point: [126, 474]
+    point:
+    - 126
+    - 474
     retries: 3
     timeout_sec: 8
-    delay_after_sec: 1
-
+    delay_after_sec: 0.5
+    wait_stable_before_click: false
   roll_x10_shop:
-    template: "rare_roll_x10_shop.png"
-    region: { x: 225, y: 420, w: 220, h: 110 }
+    template: rare_roll_x10_shop.png
+    region:
+      x: 225
+      y: 420
+      w: 220
+      h: 110
     threshold: 0.72
-    point: [335, 474]
+    point:
+    - 335
+    - 474
     retries: 3
     timeout_sec: 8
-    delay_after_sec: 1
-
+    delay_after_sec: 0.5
+    wait_stable_before_click: false
   roll_x1:
-    template: "roll_x1.png"
-    region: { x: 20, y: 600, w: 215, h: 100 }
+    template: roll_x1.png
+    region:
+      x: 20
+      y: 600
+      w: 215
+      h: 100
     threshold: 0.72
-    point: [126, 665]
+    point:
+    - 126
+    - 665
     retries: 3
     timeout_sec: 8
-    delay_after_sec: 0.8
-
+    delay_after_sec: 0.4
+    wait_stable_before_click: false
   roll_x10:
-    template: "roll_x10.png"
-    region: { x: 220, y: 600, w: 215, h: 100 }
+    template: roll_x10.png
+    region:
+      x: 220
+      y: 600
+      w: 215
+      h: 100
     threshold: 0.72
-    point: [330, 665]
+    point:
+    - 330
+    - 665
     retries: 3
     timeout_sec: 8
-    delay_after_sec: 0.8
-
+    delay_after_sec: 0.4
+    wait_stable_before_click: false
 flow:
-  # Optional steps are skipped if their template is not visible.
-  - "wait_stable"
-  - "optional:close_popup"
-  - "wait_stable"
-  - "dismiss_anywhere"
-  - "tap_until:menu_button:exit_pause:60:1.0"
-  - "wait_stable"
-  - "exit_pause"
-  - "wait_stable"
-  - "exit_defeat"
-  - "wait_stable"
-  - "repeat:dismiss_anywhere:4:1.0"
-  - "wait_stable"
-  - "optional:close_popup"
-  - "wait_stable"
-  - "dismiss_anywhere"
-  - "wait_stable"
-  - "map_tab"
-  - "wait_stable"
-  - "survival_list"
-  - "wait_stable"
-  - "progress_bonus_button"
-  - "wait_stable"
-  - "claim_bonus_first"
-  - "wait_stable"
-  - "dismiss_anywhere"
-  - "wait_stable"
-  - "back_arrow"
-  - "wait_stable"
-  - "shop_tab"
-  - "wait_for:roll_x1_shop:20"
+- wait_stable
+- tap_until:menu_button:exit_pause:60:0.5
+- wait_stable
+- exit_pause
+- wait_stable
+- exit_defeat
+- wait_stable
+- click_until_gone:story_popup:dismiss_anywhere:25:0.8
+- click_until_gone:level_up_popup:dismiss_anywhere:25:0.8
+- click_until_gone:character_skill_popup:dismiss_anywhere:25:0.8
+- click_until_gone:ad_popup:ad_close_x:10:0.8
+- wait_stable
+- wait_for:main_stage:30
+- tap_until:user_avatar:select_server_button:20:1.0
+- wait_stable
+- select_server_button
+- wait_stable
+- all_servers_tab
+- wait_stable
+- server_range_60_51
+- wait_stable
+- server_s58
+- sleep:3
+- wait_for:menu_button:120
+- tap_until:menu_button:exit_pause:60:0.5
+- wait_stable
+- exit_pause
+- wait_stable
+- exit_defeat
+- wait_stable
+- click_until_gone:story_popup:dismiss_anywhere:25:0.8
+- click_until_gone:level_up_popup:dismiss_anywhere:25:0.8
+- click_until_gone:character_skill_popup:dismiss_anywhere:25:0.8
+- click_until_gone:ad_popup:ad_close_x:10:0.8
+- wait_stable
+- wait_for:main_stage:30
+- tap_until:map_tab:survival_list:20:1.0
+- survival_list
+- wait_for:progress_bonus_button:20
+- progress_bonus_button
+- wait_for:progress_bonus_claim_top:20
+- progress_bonus_claim_top
+- click_until_gone:reward_overlay:dismiss_anywhere:15:0.8
+- close_popup
+- wait_for:ranking_header:20
+- back_arrow
+- wait_stable
+- wait_for:map_tab:20
+- shop_tab
+- wait_for:roll_x1_shop:20

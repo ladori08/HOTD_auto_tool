@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import time
 from pathlib import Path
 
 from playwright.sync_api import Browser, Page, Playwright, sync_playwright
@@ -37,6 +38,7 @@ class BrowserController:
         )
 
     def start(self) -> Page:
+        started = time.monotonic()
         executable = self._resolve_executable()
         self.logger.info("Launching Coc Coc: %s", executable)
         self.playwright = sync_playwright().start()
@@ -52,6 +54,7 @@ class BrowserController:
                 f"--window-size={self.cfg.viewport_width + 80},{self.cfg.viewport_height + 100}",
             ],
         )
+        self.logger.info("Browser launched in %.2fs", time.monotonic() - started)
         context = self.browser.new_context(
             viewport={"width": self.cfg.viewport_width, "height": self.cfg.viewport_height},
             device_scale_factor=1,
@@ -60,7 +63,10 @@ class BrowserController:
             locale="en-US",
         )
         self.page = context.new_page()
-        self.page.goto(self.cfg.url, wait_until="domcontentloaded")
+        self.logger.info("Navigating to %s", self.cfg.url)
+        nav_started = time.monotonic()
+        self.page.goto(self.cfg.url, wait_until="commit", timeout=int(self.cfg.launch_timeout_sec * 1000))
+        self.logger.info("Navigation committed in %.2fs", time.monotonic() - nav_started)
         return self.page
 
     def close(self) -> None:

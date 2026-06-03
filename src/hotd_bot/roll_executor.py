@@ -30,17 +30,25 @@ class RollExecutor:
     def execute(self, page: Page, plan: RollPlan, session_id: int) -> list[Path]:
         found_screenshots: list[Path] = []
         first_roll = True
-        for i in range(plan.single_rolls):
-            self.logger.info("Roll x1 %s/%s", i + 1, plan.single_rolls)
-            self._click_roll(page, "roll_x1", first_roll)
-            first_roll = False
-            found_screenshots.extend(self._wait_and_detect(page, session_id, "x1", i + 1))
+        roll_order = self.cfg.session.roll_order
+        sequence: list[tuple[str, int]] = []
+        if roll_order == "single_first":
+            sequence = [("x1", plan.single_rolls), ("x10", plan.ten_rolls)]
+        elif roll_order == "ten_first":
+            sequence = [("x10", plan.ten_rolls), ("x1", plan.single_rolls)]
+        else:
+            raise ValueError(f"Unsupported roll_order: {roll_order}")
 
-        for i in range(plan.ten_rolls):
-            self.logger.info("Roll x10 %s/%s", i + 1, plan.ten_rolls)
-            self._click_roll(page, "roll_x10", first_roll)
-            first_roll = False
-            found_screenshots.extend(self._wait_and_detect(page, session_id, "x10", i + 1))
+        for mode, count in sequence:
+            target_name = "roll_x1" if mode == "x1" else "roll_x10"
+            for i in range(count):
+                self.logger.info("Roll %s %s/%s", mode, i + 1, count)
+                self._click_roll(page, target_name, first_roll)
+                first_roll = False
+                found_screenshots.extend(self._wait_and_detect(page, session_id, mode, i + 1))
+                if found_screenshots:
+                    self.logger.info("Stopping rolls immediately because target was detected.")
+                    return found_screenshots
 
         return found_screenshots
 

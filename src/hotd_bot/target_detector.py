@@ -23,6 +23,8 @@ class TargetDetector:
     def __init__(self, cfg: DetectorConfig, templates_dir: Path, logger: BotLogger) -> None:
         self.cfg = cfg
         self.templates = sorted(templates_dir.glob("*.png"))
+        self.priority_templates = [p for p in self.templates if p.stem.startswith("target_outfit1")]
+        self.secondary_templates = [p for p in self.templates if p not in self.priority_templates]
         self.logger = logger
         if not self.templates:
             self.logger.warning("No target templates in %s. Target detection will always be false.", templates_dir)
@@ -31,10 +33,23 @@ class TargetDetector:
         if not self.templates:
             return TargetDetection(False)
 
+        priority = self._detect_with_templates(screen, self.priority_templates)
+        if priority.found:
+            self.logger.info(
+                "Priority target detected template=%s score=%.3f slot=%s center=%s",
+                priority.template,
+                priority.score,
+                priority.slot_index,
+                priority.center,
+            )
+            return priority
+        return self._detect_with_templates(screen, self.secondary_templates)
+
+    def _detect_with_templates(self, screen: np.ndarray, templates: list[Path]) -> TargetDetection:
         regions = self._slot_regions() or [self.cfg.result_region]
         best = TargetDetection(False)
         for slot_index, region in enumerate(regions):
-            for template in self.templates:
+            for template in templates:
                 match = match_template(
                     screen,
                     template,
