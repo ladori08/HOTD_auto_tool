@@ -107,6 +107,7 @@ class SessionConfig:
     max_sessions: int = 0
     keep_browser_on_target: bool = True
     dry_run: bool = False
+    capture_flow: bool = False
 
 
 @dataclass

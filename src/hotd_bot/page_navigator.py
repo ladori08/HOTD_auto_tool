@@ -1,13 +1,16 @@
 from __future__ import annotations
 
+import re
 import time
+from datetime import datetime
+from pathlib import Path
 
 import cv2
 import numpy as np
 from playwright.sync_api import Page
 
 from .config import AppConfig, ClickTarget
-from .image_utils import match_template, page_screenshot_bgr
+from .image_utils import Match, match_template, page_screenshot_bgr, save_png
 from .logger import BotLogger
 
 
@@ -15,6 +18,12 @@ class PageNavigator:
     def __init__(self, cfg: AppConfig, logger: BotLogger) -> None:
         self.cfg = cfg
         self.logger = logger
+        self.capture_dir: Path | None = None
+        self.capture_index = 0
+        if cfg.session.capture_flow:
+            stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+            self.capture_dir = cfg.paths.screenshots_dir / f"capture_flow_{stamp}"
+            self.capture_dir.mkdir(parents=True, exist_ok=True)
 
     def wait_page_ready(self, page: Page) -> None:
         page.wait_for_load_state("domcontentloaded", timeout=int(self.cfg.timeouts.page_load_sec * 1000))
@@ -58,20 +67,65 @@ class PageNavigator:
         self.logger.warning("Visual stable wait timed out for %s last_diff=%.3f", reason, last_diff)
         return False
 
+    def _capture(self, page: Page, label: str) -> None:
+        if not self.capture_dir:
+            return
+        self.capture_index += 1
+        safe_label = re.sub(r"[^A-Za-z0-9_.-]+", "_", label).strip("_")[:90]
+        path = self.capture_dir / f"{self.capture_index:04d}_{safe_label}.png"
+        save_png(path, page_screenshot_bgr(page))
+        self.logger.info("Captured flow screenshot: %s", path)
+
+    def _pause_for_capture(self, step: str) -> None:
+        if not self.capture_dir:
+            return
+        try:
+            input(f"[capture-flow] Ready for step '{step}'. Press Enter to continue...")
+        except EOFError:
+            self.logger.warning("Capture-flow pause skipped because stdin is not interactive.")
+
+    def find_target(self, page: Page, target: ClickTarget) -> Match | None:
+        if not target.template:
+            return None
+        screen = page_screenshot_bgr(page)
+        template_path = self.cfg.paths.ui_templates_dir / target.template
+        return match_template(
+            screen,
+            template_path,
+            region=target.region,
+            threshold=target.threshold,
+            scales=[0.85, 0.9, 1.0, 1.1, 1.2],
+        )
+
+    def wait_for_target(self, page: Page, target_name: str, timeout_sec: float | None = None) -> bool:
+        target = self.cfg.targets.get(target_name)
+        if not target:
+            raise KeyError(f"Wait target not configured: {target_name}")
+        if not target.template:
+            raise ValueError(f"Cannot wait for target without template: {target_name}")
+
+        deadline = time.monotonic() + (timeout_sec if timeout_sec is not None else target.timeout_sec)
+        while time.monotonic() < deadline:
+            match = self.find_target(page, target)
+            if match:
+                self.logger.info(
+                    "Target visible %s via template %s score=%.3f at %s",
+                    target.name,
+                    target.template,
+                    match.score,
+                    match.center,
+                )
+                return True
+            time.sleep(0.4)
+        self.logger.warning("Timed out waiting for target: %s", target_name)
+        return False
+
     def click_target(self, page: Page, target: ClickTarget) -> bool:
         for attempt in range(1, target.retries + 1):
             if target.template:
-                template_path = self.cfg.paths.ui_templates_dir / target.template
                 deadline = time.monotonic() + target.timeout_sec
                 while time.monotonic() < deadline:
-                    screen = page_screenshot_bgr(page)
-                    match = match_template(
-                        screen,
-                        template_path,
-                        region=target.region,
-                        threshold=target.threshold,
-                        scales=[0.9, 1.0, 1.1],
-                    )
+                    match = self.find_target(page, target)
                     if match:
                         self.logger.info(
                             "Click %s via template %s score=%.3f at %s",
@@ -96,6 +150,34 @@ class PageNavigator:
         self.logger.error("Failed to click target: %s", target.name)
         return False
 
+    def tap_until_visible(
+        self,
+        page: Page,
+        tap_target_name: str,
+        visible_target_name: str,
+        timeout_sec: float,
+        delay_sec: float,
+    ) -> None:
+        tap_target = self.cfg.targets.get(tap_target_name)
+        if not tap_target:
+            raise KeyError(f"Tap target not configured: {tap_target_name}")
+
+        deadline = time.monotonic() + timeout_sec
+        attempt = 0
+        while time.monotonic() < deadline:
+            if self.wait_for_target(page, visible_target_name, timeout_sec=0.8):
+                return
+            attempt += 1
+            self.logger.info(
+                "Tap until visible %s -> %s attempt=%s",
+                tap_target_name,
+                visible_target_name,
+                attempt,
+            )
+            self.click_target(page, tap_target)
+            time.sleep(delay_sec)
+        raise RuntimeError(f"Target {visible_target_name} did not appear after tapping {tap_target_name}")
+
     def click_named(self, page: Page, name: str) -> None:
         if name.startswith("sleep:"):
             seconds = float(name.split(":", 1)[1])
@@ -104,6 +186,29 @@ class PageNavigator:
             return
         if name == "wait_stable":
             self.wait_visual_stable(page, reason="flow wait_stable")
+            return
+        if name.startswith("wait_for:"):
+            parts = name.split(":")
+            target_name = parts[1]
+            timeout_sec = float(parts[2]) if len(parts) > 2 else None
+            if not self.wait_for_target(page, target_name, timeout_sec=timeout_sec):
+                raise RuntimeError(f"Cannot see required target: {target_name}")
+            return
+        if name.startswith("optional_wait_for:"):
+            parts = name.split(":")
+            target_name = parts[1]
+            timeout_sec = float(parts[2]) if len(parts) > 2 else None
+            self.wait_for_target(page, target_name, timeout_sec=timeout_sec)
+            return
+        if name.startswith("tap_until:"):
+            _, tap_target_name, visible_target_name, timeout_sec, delay_sec = name.split(":", 4)
+            self.tap_until_visible(
+                page,
+                tap_target_name,
+                visible_target_name,
+                timeout_sec=float(timeout_sec),
+                delay_sec=float(delay_sec),
+            )
             return
         if name.startswith("optional:"):
             optional_name = name.split(":", 1)[1]
@@ -128,5 +233,11 @@ class PageNavigator:
 
     def run_initial_flow(self, page: Page) -> None:
         self.wait_page_ready(page)
-        for step in self.cfg.flow:
+        for idx, step in enumerate(self.cfg.flow, start=1):
+            self._capture(page, f"before_{idx:02d}_{step}")
+            self._pause_for_capture(step)
             self.click_named(page, step)
+            self._capture(page, f"after_{idx:02d}_{step}")
+            if self.capture_dir and step != "wait_stable":
+                self.wait_visual_stable(page, reason=f"capture after {step}")
+                self._capture(page, f"stable_{idx:02d}_{step}")

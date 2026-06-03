@@ -23,7 +23,10 @@ class SessionController:
             session_id += 1
             found = self._run_one_session(session_id)
             if found:
-                self.logger.info("Target found. Keeping browser open.")
+                if self.cfg.session.dry_run:
+                    self.logger.info("Dry-run/capture session completed.")
+                else:
+                    self.logger.info("Target found. Keeping browser open.")
                 if self.cfg.session.keep_browser_on_target:
                     while True:
                         time.sleep(60)
@@ -46,6 +49,9 @@ class SessionController:
             navigator.run_initial_flow(page)
             if self.cfg.session.dry_run:
                 self.logger.info("Dry run stops before key reading/rolling.")
+                keep_browser = self.cfg.session.keep_browser_on_target
+                if keep_browser:
+                    self._held_browser = browser
                 return True
 
             if time.monotonic() - started > self.cfg.timeouts.session_sec:
